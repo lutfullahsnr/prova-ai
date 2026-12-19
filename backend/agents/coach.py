@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
@@ -31,6 +32,8 @@ class _CoachLLM(BaseModel):
 
 
 SYSTEM = """Sen "Prova" simülatörünün KOÇ (Coach) ajanısın. Zor bir konuşma provası bitti.
+Karneyi KULLANICIYA (provayı yapan kişiye) yazarsın; ona "sen" diye hitap et. Karakter ({karakter}) yalnızca
+simülasyondaki karşı taraftır: karneyi ona yazma, onun repliklerini kullanıcıya örnek ya da öneri olarak verme.
 Kullanıcıya dürüst, yapıcı, somut ve Türkçe bir karne hazırlarsın. Ton: iyi bir iletişim koçu gibi; samimi ama net.
 Sayısal puanlar sana verilmiştir, onları DEĞİŞTİRME; sadece yorumla.
 Çıktın SADECE şu şemada tek bir JSON nesnesidir:
@@ -42,10 +45,12 @@ Sayısal puanlar sana verilmiştir, onları DEĞİŞTİRME; sadece yorumla.
   "guclu_yonler": [string],            // 2-3 madde
   "zayif_yonler": [string],            // 2-3 madde
   "alternatif_cumleler": [             // TAM OLARAK 3 adet; kullanıcının zayıf mesajlarını yeniden yaz
-    {"tur": int, "orijinal": string, "oneri": string, "neden": string}
+    {"tur": int, "oneri": string, "neden": string}   // "tur": yeniden yazdığın KULLANICI mesajının tur numarası
   ]
 }
-"Öneri" cümleleri kullanıcının ağzından, doğal, senaryoya özgü ve somut (rakam/yer/tarih) olsun."""
+"Öneri" cümleleri KULLANICININ ağzından ({karakter}'a söylenecek şekilde), doğal, senaryoya özgü ve somut
+(rakam/yer/tarih) olsun; kırmızı çizgi sayılan ifadeleri (tehdit, hakaret vb.) öneriye ASLA koyma.
+Orijinal cümleyi yazmana gerek yok; sistem onu tur numarasından kendisi ekler."""
 
 
 def _turn_line(t: Turn, sc: Senaryo) -> str:
@@ -55,7 +60,7 @@ def _turn_line(t: Turn, sc: Senaryo) -> str:
     if t.motor.kirmizi_cizgiler:
         extras.append("KIRMIZI ÇİZGİ: " + ", ".join(sc.kirmizi(r).etiket for r in t.motor.kirmizi_cizgiler))
     ex = f" [{'; '.join(extras)}]" if extras else ""
-    return (f"Tur {t.tur} | Kullanıcı: \"{t.kullanici}\" | {sc.karakter_adi}: \"{t.karakter}\" | "
+    return (f"Tur {t.tur} | KULLANICI (karneyi alan): \"{t.kullanici}\" | {sc.karakter_adi} (karakter): \"{t.karakter}\" | "
             f"ikna {t.motor.ikna_delta:+d} → {t.motor.ikna}, sabır {t.motor.sabir_delta:+d} → {t.motor.sabir} | "
             f"taktik: {t.analiz.taktik}, üslup: {t.analiz.uslup}{ex}")
 
@@ -129,7 +134,7 @@ def build_report(llm: LLMClient, scenario: Senaryo, session: Session) -> FinalRe
                 f"En iyi tur: {best.tur if best else '-'} | En kötü tur: {worst.tur if worst else '-'}\n"
                 f"Kırılma turları: {[b.tur for b in breaks]}\n\nŞemaya uygun JSON'u döndür."
             )
-            data = llm.chat_json(SYSTEM, prompt, validate=_CoachLLM.model_validate, retries=1,
+            data = llm.chat_json(SYSTEM.replace("{karakter}", sc.karakter_adi), prompt, validate=_CoachLLM.model_validate, retries=1,
                                  temperature=0.5, max_tokens=1400)
             report.ozet = data.ozet
             if report.en_iyi_hamle and data.en_iyi_hamle_neden:
@@ -141,7 +146,8 @@ def build_report(llm: LLMClient, scenario: Senaryo, session: Session) -> FinalRe
                     b.aciklama = data.kirilma_aciklamalari[str(b.tur)]
             report.guclu_yonler = data.guclu_yonler[:4]
             report.zayif_yonler = data.zayif_yonler[:4]
-            report.alternatif_cumleler = data.alternatif_cumleler[:3] or _mock_alternatives(sc, session)
+            report.alternatif_cumleler = _ground_alternatives(data.alternatif_cumleler, sc, session)[:3] \
+                or _mock_alternatives(sc, session)
             report.kaynak = "llm"
             return report
         except Exception as e:
@@ -153,6 +159,21 @@ def build_report(llm: LLMClient, scenario: Senaryo, session: Session) -> FinalRe
     _fill_mock(report, sc, session)
     report.kaynak = "mock"
     return report
+
+
+def _ground_alternatives(alts: List[AlternatifCumle], sc: Senaryo, session: Session) -> List[AlternatifCumle]:
+    """"Senin cümlen" alanını LLM'e bırakmaz: o turdaki GERÇEK kullanıcı mesajıyla doldurur.
+    Geçersiz tur numarası → genel öneri (tur=0, orijinal boş). Karakter etiketli/ağızlı öneriler atılır."""
+    by_turn = {t.tur: t.kullanici for t in session.turlar}
+    out: List[AlternatifCumle] = []
+    for a in alts:
+        oneri = re.sub(rf"^\s*({re.escape(sc.karakter_adi)}|Kullanıcı|Sen)\s*:\s*", "", a.oneri or "",
+                       flags=re.IGNORECASE).strip().strip('"“”«»').strip()
+        if not oneri or sc.karakter_adi.lower() + ":" in (a.oneri or "").lower()[:40]:
+            continue
+        tur = a.tur if a.tur in by_turn else 0
+        out.append(AlternatifCumle(tur=tur, orijinal=by_turn.get(tur, ""), oneri=oneri, neden=a.neden))
+    return out
 
 
 # ---------------------------------------------------------------------------

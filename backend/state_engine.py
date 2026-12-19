@@ -26,6 +26,17 @@ TEKRAR_ESIGI = 0.90         # yalnızca neredeyse birebir aynı mesaj "tekrar" s
 TEKRAR_UZUNLUK_ORANI = 1.25 # belirgin şekilde uzayan (detaylandırılan) mesaj tekrar değildir
 DUSUK_SABIR_ESIGI = 30      # bu sabrın altında karakter iyi argümanı yarım duyar
 TEKRAR_IHLAL_CEZASI = 5
+AGRESIF_SABIR_TABANI = -8   # agresif üslupta sabır her tur EN AZ bu kadar düşer
+ARDISIK_IHLAL_CARPANI = {1: 1.5, 2: 2.0}  # önceki ardışık ihlalli tur sayısı → ceza çarpanı (2+ → 2.0)
+
+# Tüm senaryolarda geçerli kaba/umursamaz ifadeler → senaryonun agresyon çizgisine sayılır.
+# Dar tutuldu: "sana ne zaman…" gibi masum kullanımlar eşleşmez.
+KABA_IFADELER = [
+    r"re:\b(size|sana|bana) ne\s*([!.?,]|$)",
+    "ne yaparsan yap", "ne yaparsaniz yapin", "umurumda degil", "umrumda degil", "hic umurumda",
+    "canin cehenneme", "cehenneme kadar", "kafama gore", "beni hic ilgilendirmez",
+]
+_OLUMSUZ = re.compile(r"^\S*\s{0,1}(degil|degildi|degilim)\b")  # "benim hatam degil" → kriter sayılmaz
 
 _TR = str.maketrans("çğıöşüâîû", "cgiosuaiu")
 
@@ -39,10 +50,20 @@ def fold(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _pattern(kw: str) -> str:
+    return kw[3:] if kw.startswith("re:") else r"(?<![a-z0-9])" + re.escape(kw)
+
+
 def _hit(folded: str, keywords: List[str]) -> bool:
+    return any(re.search(_pattern(kw), folded) for kw in keywords)
+
+
+def _strict_hit(folded: str, keywords: List[str]) -> bool:
+    """Dar eşleşme + basit olumsuzluk kontrolü ("benim hatam değil" kriter sayılmaz)."""
     for kw in keywords:
-        if re.search(r"(?<![a-z0-9])" + re.escape(kw), folded):
-            return True
+        for m in re.finditer(_pattern(kw), folded):
+            if not _OLUMSUZ.match(folded[m.end():m.end() + 14].lstrip()):
+                return True
     return False
 
 
@@ -60,14 +81,33 @@ def is_aggressive(raw: str) -> bool:
 def detect_red_lines(scenario: Senaryo, text: str, tamamlanan_tur: int = 0) -> List[str]:
     f = fold(text)
     hits = [r.id for r in scenario.kirmizi_cizgiler if r.aktif(tamamlanan_tur) and _hit(f, r.anahtarlar)]
-    if scenario.agresyon_cizgisi and is_aggressive(text) and scenario.agresyon_cizgisi not in hits:
+    if (scenario.agresyon_cizgisi and scenario.agresyon_cizgisi not in hits
+            and (is_aggressive(text) or _hit(f, KABA_IFADELER))):
         hits.append(scenario.agresyon_cizgisi)
     return hits
 
 
 def detect_criteria(scenario: Senaryo, text: str) -> List[str]:
+    """Geniş eşleşme (mock analiz için)."""
     f = fold(text)
     return [k.id for k in scenario.zorunlu_kriterler if _hit(f, k.anahtarlar)]
+
+
+def detect_criteria_strict(scenario: Senaryo, text: str) -> List[str]:
+    """Dar/kesin eşleşme (LLM modunda Yargıç'ın kaçırdığı kriterler için güvenlik ağı)."""
+    f = fold(text)
+    return [k.id for k in scenario.zorunlu_kriterler if k.kesin_anahtarlar and _strict_hit(f, k.kesin_anahtarlar)]
+
+
+def violation_streak(session: Session) -> int:
+    """Bu turdan hemen önceki, arka arkaya ihlal (kırmızı çizgi ya da agresif üslup) içeren tur sayısı."""
+    n = 0
+    for t in reversed(session.turlar):
+        if t.motor.kirmizi_cizgiler or fold(t.analiz.uslup) == "agresif":
+            n += 1
+        else:
+            break
+    return n
 
 
 def is_repeat(text: str, previous: List[str]) -> bool:
@@ -174,7 +214,22 @@ def apply_turn(session: Session, scenario: Senaryo, analysis: AnalyzerResult, us
                     + ", ".join(scenario.kirmizi(r).etiket for r in extra))
     red = llm_r + extra
 
+    # 3b) Kriter güvenlik ağı: Yargıç açık bir kriteri kaçırırsa dar/kesin kurallar yakalar (birleşim)
+    if analysis.kaynak == "llm":
+        kw_k = [k for k in detect_criteria_strict(scenario, user_text)
+                if k not in llm_k and k not in session.karsilanan_kriterler]
+        if kw_k:
+            llm_k += kw_k
+            logs.append("Güvenlik ağı: kural motoru Yargıç'ın kaçırdığı kriteri yakaladı → "
+                        + ", ".join(scenario.kriter(k).etiket for k in kw_k))
+
     new_k = [k for k in llm_k if k not in session.karsilanan_kriterler]
+    # Kırmızı çizgili turda kriter kredisi verilmez (kayda da geçmez); sonraki temiz turda yeniden kazanılabilir
+    if red and new_k:
+        logs.append("Kırmızı çizgi olan turda kriter kredisi verilmedi ("
+                    + ", ".join(scenario.kriter(k).etiket for k in new_k)
+                    + "); temiz bir turda tekrar dile getirilirse sayılır.")
+        new_k = []
 
     # 4) Kırmızı çizgi cezası (taban ceza + ikna artışı iptali + tekrar cezası)
     if red:
@@ -189,8 +244,19 @@ def apply_turn(session: Session, scenario: Senaryo, analysis: AnalyzerResult, us
             if session.kirmizi_sayaci.get(r, 0) > 0:
                 ds -= TEKRAR_IHLAL_CEZASI
                 logs.append(f"Tekrarlayan ihlal ({scenario.kirmizi(r).etiket}): ek -{TEKRAR_IHLAL_CEZASI} sabır.")
-        if new_k:
-            logs.append("Kriter karşılandı ama aynı mesajda kırmızı çizgi var → ilerleme bonusu verilmedi.")
+
+    # 4b) Agresif üslup tabanı ve ardışık ihlal çarpanı
+    aggressive = fold(analysis.uslup) == "agresif" or is_aggressive(user_text)
+    if aggressive and ds > AGRESIF_SABIR_TABANI:
+        logs.append(f"Agresif üslup: sabır en az {AGRESIF_SABIR_TABANI} düşer ({ds:+d}→{AGRESIF_SABIR_TABANI:+d}).")
+        ds = AGRESIF_SABIR_TABANI
+        di = min(di, 0)
+    streak = violation_streak(session)
+    if (red or aggressive) and streak and ds < 0:
+        mult = ARDISIK_IHLAL_CARPANI.get(streak, 2.0)
+        new_ds = int(round(ds * mult))
+        logs.append(f"Ardışık ihlal ({streak + 1}. tur üst üste): sabır cezası ×{mult:g} ({ds:+d}→{new_ds:+d}).")
+        ds = new_ds
 
     # 5) Tekrar eden mesaj cezası (yalnızca gerçekten aynı cümle; yeni kriter içeren mesaj asla tekrar değildir)
     prev = [fold(m.metin) for m in session.gecmis if m.rol == "user"]

@@ -29,14 +29,25 @@ DURUM_TALIMAT = {
 }
 
 
+MAX_CUMLE = 3
+
+
 def _system(scenario: Senaryo) -> str:
     return f"""Sen bir rol yapma simülasyonunda "{scenario.karakter_adi}" karakterisin ({scenario.karakter_rolu}).
 KARAKTER PROFİLİ: {scenario.karakter_profili}
 SAHNE: {scenario.baglam}
 
+ROLLER — KARIŞTIRMA:
+- SEN {scenario.karakter_adi}'sın. Karşındaki kişi ("Kullanıcı") seninle konuşuyor ve şunu başarmaya çalışıyor:
+  «{scenario.hedef}» (bu cümledeki "sen" KULLANICIDIR, sen değilsin).
+- {scenario.rol_notu}
+- Kullanıcının özürlerini, sözlerini, tehditlerini ve önerilerini kendi ağzına alma; onlara yalnızca {scenario.karakter_adi} olarak TEPKİ ver.
+
 KURALLAR:
 - Her zaman karakterde kal, doğal ve günlük Türkçe konuş. Asla yapay zeka olduğunu söyleme.
-- Cevabın EN FAZLA 2-3 kısa cümle olsun. Vurucu ol, nutuk atma.
+- Cevabın EN FAZLA {MAX_CUMLE} kısa cümle olsun. Vurucu ol, nutuk atma.
+- Daha önce sorduğun bir soruyu TEKRAR SORMA. Kullanıcı bir konuyu cevapladıysa onu kabul et ve başka bir konuya geç.
+- Sahnede, profilde ya da kullanıcının mesajlarında geçmeyen saat, tarih, rakam, isim veya olay UYDURMA.
 - Puanlardan, skorlardan, "kriter" kelimesinden asla bahsetme.
 - Sana "KONUŞMA BİTTİ" denmedikçe ASLA kesin onay ("izin verdim", "tamam git", "onaylıyorum") ya da kesin ret verme;
   ne kadar yumuşamış olursan ol, kararı askıda tut ve son bir güvence iste.
@@ -63,6 +74,9 @@ def _user_prompt(scenario: Senaryo, session: Session, text: str, analysis: Analy
     if eksik and session.durum == Durum.ACTIVE:
         parts.append(f"Hâlâ içinden geçen ama dile getirilmemiş endişe: {eksik[0].aciklama} "
                      "Uygunsa bununla ilgili dolaylı bir soru sor.")
+    sorular = _previous_questions(session)
+    if sorular:
+        parts.append("Daha önce sorduğun sorular (bunları TEKRAR SORMA): " + " | ".join(sorular))
     parts.append(f"Az önceki iç sesin: \"{analysis.ic_ses}\"")
     if session.durum != Durum.ACTIVE:
         parts.append(DURUM_TALIMAT[session.durum])
@@ -75,10 +89,29 @@ Kullanıcı: {text}
 Şimdi {scenario.karakter_adi} olarak cevap ver:"""
 
 
+def _previous_questions(session: Session, limit: int = 4) -> List[str]:
+    """Karakterin önceki cevaplarındaki soru cümleleri (tekrarı engellemek için prompta verilir)."""
+    out: List[str] = []
+    for m in session.gecmis:
+        if m.rol != "persona":
+            continue
+        for q in re.findall(r"[^.!?]*\?", m.metin):
+            q = q.strip()
+            if len(q) > 8:
+                out.append(q)
+    return out[-limit:]
+
+
+def _limit_sentences(t: str, n: int = MAX_CUMLE) -> str:
+    parts = [p for p in re.split(r"(?<=[.!?…])\s+", t.strip()) if p]
+    return " ".join(parts[:n]) if len(parts) > n else t
+
+
 def _clean(t: str, name: str) -> str:
     t = t.strip().strip('"“”').strip()
     t = re.sub(rf"^({re.escape(name)}|Karakter)\s*:\s*", "", t, flags=re.IGNORECASE)
     t = re.sub(r"\s+", " ", t)
+    t = _limit_sentences(t)
     if len(t) > 420:
         cut = t[:420]
         t = cut[: max(cut.rfind("."), cut.rfind("?"), cut.rfind("!")) + 1] or cut

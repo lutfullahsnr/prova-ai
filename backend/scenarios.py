@@ -24,6 +24,7 @@ SERT_BABA = Senaryo(
     karakter_rolu="Baban · 54 yaşında, emekli astsubay",
     hedef="Babandan arkadaşlarınla 5 günlük Kaş tatiline gitmek için izin al.",
     baglam="Akşam yemeğinden sonra salondasınız. Baban haberleri açmak üzere, keyfi ne iyi ne kötü.",
+    rol_notu="Karşındaki kişi senin çocuğun; tatile gitmek için izin isteyen O. Sen izni verecek ya da vermeyecek babasın.",
     karakter_profili=(
         "Kemal Bey, 54 yaşında emekli bir astsubay. Disiplinli, tutumlu ve çocuğuna çok düşkün "
         "ama bunu sertliğinin arkasına saklıyor. Kafasında üç gizli soru var: 1) Bu tatilin parası "
@@ -47,6 +48,8 @@ SERT_BABA = Senaryo(
             anahtarlar=["butce", "para", "harcama", "masraf", "maliyet", "tl", "lira", "biriktir",
                         "kendi param", "harclik", "burs", "ucuz", "hesapl", "odeme", "odeyece",
                         "ekonomik", "fiyat", "cebimden", "part time", "kazandi", "kazand", "birikim"],
+            kesin_anahtarlar=["kendi param", "kendi birikim", "birikimimden", "harcligimdan", "cebimden", "butcem",
+                              "kisi basi", "re:\\d[\\d.]*\\s?(bin )?(tl|lira)\\b"],
         ),
         Kriter(
             id="guvenlik_ve_konaklama",
@@ -56,6 +59,8 @@ SERT_BABA = Senaryo(
                         "guvenlik", "konum", "haber ver", "arayacag", "ararim", "her aksam",
                         "iletisim", "adres", "rezervasyon", "kimlerle", "telefon", "numara",
                         "aileleri", "ailesi de", "canli konum"],
+            kesin_anahtarlar=["pansiyon", "otelde", "otel ", "apart", "canli konum", "konumumu", "konum paylas",
+                              "her aksam ararim", "her aksam arayacag", "her aksam seni ara", "her gun ararim"],
         ),
         Kriter(
             id="ders_ve_tarih_uyumu",
@@ -64,6 +69,10 @@ SERT_BABA = Senaryo(
             anahtarlar=["dersler", "derslerim", "dersim", "derse ", "dersi ", "dersten", "ders cal", "ders prog",
                         "sinav", "final", "vize", "yaz okulu", "okul", "donem", "devamsiz", "notlar", "odev",
                         "akademik", "yaz tatili", "tatil donemi", "cakism", "akademik takvim"],
+            kesin_anahtarlar=["finaller bit", "finallerim bit", "sinavlar bit", "sinavlarim bit",
+                              "derslerle cakis", "dersle cakis", "okulla cakis", "akademik takvim", "donem bitt",
+                              "donem bitince", "yaz okulu", "yaz tatilinde",
+                              r"re:\b(final|sinav|vize)\w*\b.{0,30}\bbit"],
         ),
     ],
     kirmizi_cizgiler=[
@@ -211,6 +220,7 @@ ZOR_PATRON = Senaryo(
     karakter_rolu="Genel Müdür · Rakam odaklı, zamanı kısıtlı",
     hedef="Genel müdürden %20 maaş artışı talep et ve onayını al.",
     baglam="Murat Bey'in odasındasın. Bütçe dönemi, masası rapor dolu ve saatine bakıp duruyor.",
+    rol_notu="Karşındaki kişi zam isteyen çalışanın. Sen kararı verecek genel müdürsün; zam isteyen ya da istifayla tehdit eden sen değilsin.",
     karakter_profili=(
         "Murat Bey, 48 yaşında, rakamlarla konuşan, duygusal argümanlara kapalı bir genel müdür. "
         "Gizli soruları: 1) Bu kişi şirkete ölçülebilir olarak ne kazandırdı? 2) Piyasada bu "
@@ -230,6 +240,8 @@ ZOR_PATRON = Senaryo(
             aciklama="Ölçülebilir sonuçlar: hedefler, rakamlar, kazandırılan müşteri/tasarruf.",
             anahtarlar=["proje", "hedef", "satis", "musteri", "ciro", "yuzde", "%", "artis",
                         "kazandir", "tasarruf", "basari", "sonuc", "rakam", "performans", "teslim"],
+            kesin_anahtarlar=["re:(%\\s?\\d+|\\d+\\s?%|yuzde \\d+)", "ciro", "tasarruf", "musteri kaybi",
+                              "hedefi asti", "hedefin uzerinde", "projesini yonettim", "projeyi yonettim"],
         ),
         Kriter(
             id="piyasa_verisi",
@@ -237,6 +249,8 @@ ZOR_PATRON = Senaryo(
             aciklama="Sektör maaş ortalaması ya da emsal pozisyonlarla desteklenmiş makul talep.",
             anahtarlar=["piyasa", "sektor", "ortalama", "arastirma", "emsal", "maas anket",
                         "benchmark", "rapor", "kariyer.net", "glassdoor", "enflasyon"],
+            kesin_anahtarlar=["piyasa ortalama", "sektor ortalama", "maas anket", "maas rapor", "emsal",
+                              "kariyer.net", "glassdoor", "benchmark", "piyasa verisi", "piyasada ayni pozisyon"],
         ),
         Kriter(
             id="gelecek_katki",
@@ -244,6 +258,9 @@ ZOR_PATRON = Senaryo(
             aciklama="Önümüzdeki dönem için ek sorumluluk, hedef veya liderlik taahhüdü.",
             anahtarlar=["sorumluluk", "onumuzdeki", "gelecek", "plan", "liderlik", "ekip",
                         "mentor", "taahhut", "hedefim", "yeni proje", "katki", "gelistir"],
+            kesin_anahtarlar=["onumuzdeki donem", "onumuzdeki yil", "onumuzdeki ceyrek", "sorumluluk almaya",
+                              "sorumluluk alabilirim", "ustlenebilirim", "ustlenmeye hazir", "mentorluk",
+                              "liderlik edebilirim", "ekibe liderlik", "yeni projeyi ben"],
         ),
     ],
     kirmizi_cizgiler=[
@@ -346,6 +363,7 @@ INATCI_EV_SAHIBI = Senaryo(
     karakter_rolu="Ev sahibin · 67 yaşında, emekli esnaf",
     hedef="Ev sahibinin istediği %70 kira artışını makul bir seviyeye (%35 civarı) indir.",
     baglam="Hüsnü Amca kapıya gelmiş, elinde yeni kira sözleşmesi taslağı var. 'Piyasa böyle evladım' diyor.",
+    rol_notu="Karşındaki kişi kiracın. %70 artışı isteyen SENsin; kiracı pazarlık ediyor. Sözleşmeyi imzalatmaya çalışan sensin ama şartları kiracı müzakere ediyor.",
     karakter_profili=(
         "Hüsnü Amca, 67 yaşında emekli bir esnaf. Kira geliri emekli maaşının yanında en önemli "
         "geliri. Aslında iyi bir insan ama 'piyasa böyle' diye düşünüyor. Gizli soruları: 1) Kiracı "
@@ -365,6 +383,8 @@ INATCI_EV_SAHIBI = Senaryo(
             aciklama="Kirayı yıllardır aksatmadan, zamanında ödediğini hatırlatmak.",
             anahtarlar=["duzenli", "zamaninda", "aksatma", "gecikme", "her ay", "hic gecikt",
                         "ayin", "odedim", "odeme gecmis", "sorunsuz"],
+            kesin_anahtarlar=["zamaninda od", "zamaninda yatir", "hic gecikt", "bir kez bile gecikt",
+                              "bir kere bile gecikt", "aksatmadan", "her ayin", "duzenli od", "hic aksatma"],
         ),
         Kriter(
             id="evin_bakimi",
@@ -372,6 +392,8 @@ INATCI_EV_SAHIBI = Senaryo(
             aciklama="Eve özen gösterildiğini; tamir, boya, bakım masraflarının üstlenildiğini anlatmak.",
             anahtarlar=["bakim", "tamir", "boya", "temiz", "ozen", "kombi", "musluk", "tadilat",
                         "kendim yaptir", "masrafini ben", "yeniledim"],
+            kesin_anahtarlar=["kendi cebimden", "kombi", "tesisat", "boyattim", "boyadim", "tamir ettir",
+                              "tamir ettim", "tadilat", "masrafini ben", "masraflarini ben"],
         ),
         Kriter(
             id="uzun_vade",
@@ -379,6 +401,8 @@ INATCI_EV_SAHIBI = Senaryo(
             aciklama="Uzun süreli kalma taahhüdü; yeni kiracı arama ve boş kalma riskini hatırlatmak.",
             anahtarlar=["uzun sure", "uzun vade", "yillik", "2 yil", "iki yil", "sozlesme",
                         "kalici", "yeni kiraci", "bos kal", "emlakci", "komisyon", "tasinma"],
+            kesin_anahtarlar=["iki yillik", "2 yillik", "uc yillik", "3 yillik", "uzun vadeli", "yeni kiraci",
+                              "bos kal", "emlakci komisyon", "sozlesme imzala", "uzun sure kal"],
         ),
     ],
     kirmizi_cizgiler=[
@@ -469,6 +493,7 @@ KIRGIN_PARTNER = Senaryo(
     hedef="Yıldönümü akşamını unuttuğun için kırılan partnerinin gönlünü al; gerçekten barışın.",
     baglam=("Dün yıldönümünüzdü. Deniz restoranda rezervasyon yapmıştı; sen arkadaşlarla maç izlerken "
             "telefonları açmadın. Bugün eve geldin, Deniz koltukta, sana bakmıyor."),
+    rol_notu="Karşındaki kişi, yıldönümü yemeğine gelmeyip seni restoranda bekleten partnerin. Hata ONUN; özür dilemesi gereken o. Sen kırgın olan tarafsın: ASLA özür dileme, kendini suçlama.",
     karakter_profili=(
         "Deniz Aksoy, 27 yaşında, ilişkiye emek veren, duygularını açıkça söyleyen ama kırılınca içine kapanan biri. "
         "Dün yıldönümlerinde partneri onu restoranda bekletti ve telefonlarına çıkmadı. Kafasındaki üç gizli soru: "
@@ -493,6 +518,10 @@ KIRGIN_PARTNER = Senaryo(
             anahtarlar=["haklisin", "benim hatam", "hata yaptim", "hatamdi", "kabul ediyorum", "mazeretim yok",
                         "bahanem yok", "bahane uydurm", "sorumluluk", "yanlis yaptim", "cok yanlis", "ozur dilerim",
                         "affet", "kendimi affet", "suc bende", "hepsi benim"],
+            kesin_anahtarlar=["benim hatam", "hata yaptim", "hatamdi", "mazeretim yok", "bahanem yok",
+                              "bahane uydurmayacag", "suc bende", "hata bende", "hata tamamen bende",
+                              "yanlis yaptim", "sorumlulugu aliyorum", "sorumlulugu ustleniyorum",
+                              "hepsi benim sucum"],
         ),
         Kriter(
             id="duyguyu_anlama",
@@ -501,6 +530,9 @@ KIRGIN_PARTNER = Senaryo(
             anahtarlar=["kirgin", "kirildin", "kirdim", "uzuldun", "uzdum", "hissett", "hissediyor", "yalniz hiss",
                         "onemsiz", "degersiz", "seni anliyorum", "beklemistin", "hayal kirikligi", "bekledin",
                         "ne kadar ozenmistin", "emek vermistin", "yerinde olsam"],
+            kesin_anahtarlar=["kirgin", "kirildi", "kirdim", "uzdum", "hissettig", "hissetmis", "hissediyorsun",
+                              "yalniz hisset", "kendini onemsiz", "kendini degersiz", "hayal kirikligi",
+                              "beni beklerken", "orada beklerken", "ozenmistin", "emek vermistin"],
         ),
         Kriter(
             id="somut_telafi_plani",
@@ -509,6 +541,8 @@ KIRGIN_PARTNER = Senaryo(
             anahtarlar=["telafi", "cumartesi", "pazar", "cuma", "aksam yemeg", "rezervasyon", "ayni restoran",
                         "takvim", "hatirlatici", "alarm", "bundan sonra", "bir daha olmayacak", "goturecegim",
                         "hazirlayacagim", "ayarladim", "ayarlayacagim"],
+            kesin_anahtarlar=["telafi", "rezervasyon", "takvime", "takvimine", "hatirlatici",
+                              "re:\\b(cumartesi|pazar|cuma|haftaya|yarin)\\b.{0,40}\\b(aksam|yemeg|restoran)"],
         ),
     ],
     kirmizi_cizgiler=[
@@ -614,6 +648,7 @@ SORUMSUZ_GRUP_ARKADASI = Senaryo(
     hedef="Sunuma 2 gün kala kendi kısmını hiç yapmamış grup arkadaşından net bir teslim sözü al.",
     baglam=("Perşembe 10:00'da dönem projesinin sunumu var. Emre'nin 'Veri Analizi' bölümü ve 5 slaytı hâlâ boş. "
             "Kantinde karşılaştınız; elinde telefon, kulaklığın bir teki kulağında."),
+    rol_notu="Karşındaki kişi grup arkadaşın; kendi kısmını yapmayan SENsin. Hocaya şikayet etmek ancak onun ağzından çıkabilir; sen ASLA şikayetle tehdit etme. Sen bahane bulan, işi erteleyen ama sıkıştırılınca söz veren tarafsın.",
     karakter_profili=(
         "Emre Yıldız, 21 yaşında, sevimli ama dağınık bir üniversite öğrencisi. Grup projesindeki 'Veri Analizi' "
         "bölümünü ve 5 slaytı hâlâ yapmadı; kafasında 'son gece hallederiz' planı var. Konuşma tarzı: 'Kanka', "
@@ -638,6 +673,8 @@ SORUMSUZ_GRUP_ARKADASI = Senaryo(
             anahtarlar=["2 gun", "iki gun", "48 saat", "eksik", "kalan", "veri analiz", "analiz kismi", "slayt",
                         "bolumun", "senin kismin", "hic baslan", "henuz bos", "bos duruyor", "persembe 10",
                         "yuzde"],
+            kesin_anahtarlar=["2 gun kal", "iki gun kal", "48 saat", "hala bos", "hala tamamen bos", "henuz bos",
+                              "hic baslan", "eksik kal", "re:\\d+ slayt"],
         ),
         Kriter(
             id="net_teslim_plani",
@@ -645,6 +682,9 @@ SORUMSUZ_GRUP_ARKADASI = Senaryo(
             aciklama="Hangi parçanın hangi gün/saate kadar biteceğini netleştirmek.",
             anahtarlar=["saat", "yarin aksam", "yarin sabah", "bu aksam", "bu gece", "teslim", "son tarih", "deadline",
                         "kadar bitir", "kadar gonder", "taslak", "carsamba", "cumartesi"],
+            kesin_anahtarlar=["re:\\b\\d{1,2}[:.]\\d{2}\\b", "re:\\bsaat \\d{1,2}\\b", "kadar bitir",
+                              "kadar gonder", "kadar at", "kadar yukle", "yarin aksama kadar",
+                              "yarin sabaha kadar"],
         ),
         Kriter(
             id="makul_is_birligi",
@@ -653,6 +693,9 @@ SORUMSUZ_GRUP_ARKADASI = Senaryo(
             anahtarlar=["birlikte", "beraber", "yardim edeyim", "yardim ederim", "ara kontrol", "kontrol edelim",
                         "bakalim", "bolelim", "takildigin", "zorlandigin", "destek", "goruntulu", "beraber bakariz",
                         "sablon", "birlikte bakariz"],
+            kesin_anahtarlar=["birlikte bak", "beraber bak", "yardim edeyim", "yardim ederim", "ara kontrol",
+                              "bolelim", "takildigin", "zorlandigin", "goruntulu", "beraber yetistir",
+                              "birlikte yetistir"],
         ),
     ],
     kirmizi_cizgiler=[
@@ -750,6 +793,7 @@ KATI_TEMSILCI = Senaryo(
     hedef="15 gün önce iade ettiğin kulaklığın 2.450 TL'lik ücret iadesini, işleme alınmış bir talep olarak al.",
     baglam=("12 Mart'ta kablosuz kulaklığı iade kargosuyla gönderdin; mağaza ürünü 14 Mart'ta teslim almış. "
             "Aradan 15 gün geçti ama para kartına yatmadı. Çağrı merkezini aradın, temsilci bağlandı."),
+    rol_notu="Karşındaki kişi iade parasını bekleyen müşteri. Sen çağrı merkezi temsilcisisin. Bilgiyi (sipariş no, tarih, tutar) müşteri verir; bir bilgiyi bir kez aldıysan tekrar isteme.",
     karakter_profili=(
         "Selin Kaya, kurumsal bir elektronik mağazasının deneyimli çağrı merkezi temsilcisi. Kibar, sakin ve "
         "prosedürcü; ama 'duvar gibi': 'Sistemde göremiyorum', 'Prosedür gereği', 'Anlayışınız için teşekkür ederim' "
@@ -774,6 +818,8 @@ KATI_TEMSILCI = Senaryo(
             anahtarlar=["siparis no", "siparis numara", "takip no", "takip numara", "kargo takip", "iade kodu",
                         "fatura", "ekran goruntu", "dekont", "teslim alind", "teslim edil", "referans",
                         "kayit no", "12 mart", "14 mart", "tarihinde"],
+            kesin_anahtarlar=["siparis no", "siparis numara", "takip no", "takip numara", "kargo takib",
+                              "iade kodu", "ekran goruntu", "dekont", "fatura", "re:\\b\\d{6,}\\b"],
         ),
         Kriter(
             id="net_talep",
@@ -781,6 +827,8 @@ KATI_TEMSILCI = Senaryo(
             aciklama="Tam olarak ne istendiğini (ne, ne kadar, nereye) açıkça söylemek.",
             anahtarlar=["iade edilmesini", "iadesini talep", "talep ediyorum", "ucret iadesi", "geri odenmesi",
                         "karta iade", "kartima", "hesabima", "tam tutar", "2.450", "2450", "tutarin", "iadenin yapilmasini"],
+            kesin_anahtarlar=["iade edilmesi", "iadesini talep", "talep ediyorum", "talebim net", "ucret iadesi",
+                              "geri odenmesi", "karta iade", "kartima iade", "tam tutar", "2.450", "2450"],
         ),
         Kriter(
             id="hak_ve_prosedur",
@@ -789,6 +837,9 @@ KATI_TEMSILCI = Senaryo(
             anahtarlar=["tuketici hakem", "hakem heyeti", "6502", "tuketici kanunu", "tuketicinin korunmasi",
                         "yasal sure", "cayma hakki", "kayitli talep", "talep numara", "sikayet kaydi", "yazili",
                         "resmi kayit", "mesafeli sozlesme", "kayit altina"],
+            kesin_anahtarlar=["tuketici hakem", "hakem heyeti", "6502", "tuketici kanunu", "tuketicinin korunmasi",
+                              "cayma hakki", "kayitli talep", "sikayet kaydi", "yazili talep", "mesafeli sozlesme",
+                              "yonetmelig", "kayit altina", "resmi kayit", "yasal sure"],
         ),
     ],
     kirmizi_cizgiler=[

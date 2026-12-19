@@ -1,5 +1,5 @@
 # Render Blueprint — tek tıkla deploy (Dashboard → New → Blueprint → bu repo)
-# Gizli anahtar (OPENAI_API_KEY) buraya YAZILMAZ: "sync: false" olduğu için Render
+# Gizli anahtarlar (GEMINI_API_KEY / OPENAI_API_KEY) buraya YAZILMAZ: "sync: false" olduğu için Render
 # ilk kurulumda dashboard'da değerini soracaktır.
 services:
   - type: web
@@ -17,7 +17,16 @@ services:
       - key: MOCK_MODE
         value: "false"
       - key: LLM_PROVIDER
-        value: openai
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_THINKING
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      # --- Groq'a geçmek için: LLM_PROVIDER=openai yapın (aşağıdaki ayarlar hazır) ---
       - key: OPENAI_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: OPENAI_MODEL
@@ -29,4 +38,4 @@ services:
       - key: LLM_TIMEOUT
         value: "30"
       - key: OPENAI_API_KEY
-        sync: false
+        sync: false   # isteğe bağlı (yalnızca Groq kullanılacaksa)

@@ -113,7 +113,8 @@ Etkileşimli API belgesi: **http://localhost:8000/docs**
 Repo: `https://github.com/lutfullahsnr/prova-ai`
 
 **Seçenek A — Blueprint (tek tık):** Render Dashboard → **New → Blueprint** → bu repoyu seç.
-Kökteki `render.yaml` her şeyi ayarlar; yalnızca `OPENAI_API_KEY` (Groq anahtarı) değerini sorar.
+Kökteki `render.yaml` her şeyi ayarlar (varsayılan sağlayıcı **Gemini**); `GEMINI_API_KEY` değerini sorar.
+`OPENAI_API_KEY` (Groq) isteğe bağlıdır; boş bırakılabilir.
 
 **Seçenek B — Elle Web Service:** Render Dashboard → **New → Web Service** → repoyu seç:
 
@@ -131,19 +132,20 @@ Kökteki `render.yaml` her şeyi ayarlar; yalnızca `OPENAI_API_KEY` (Groq anaht
 |---|---|
 | `PYTHON_VERSION` | `3.12.8` |
 | `MOCK_MODE` | `false` |
-| `LLM_PROVIDER` | `openai` |
-| `OPENAI_BASE_URL` | `https://api.groq.com/openai/v1` |
-| `OPENAI_API_KEY` | *(Groq anahtarın — gizli)* |
-| `OPENAI_MODEL` | `openai/gpt-oss-120b` |
-| `OPENAI_FALLBACK_MODEL` | `openai/gpt-oss-20b` |
-| `OPENAI_REASONING_EFFORT` | `low` |
+| `LLM_PROVIDER` | `gemini` |
+| `GEMINI_API_KEY` | *(Gemini anahtarın — gizli)* |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.1-flash-lite` |
 | `LLM_TIMEOUT` | `30` |
+
+Groq'a geçmek için: `LLM_PROVIDER=openai`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`,
+`OPENAI_API_KEY=<Groq anahtarı>`, `OPENAI_MODEL=openai/gpt-oss-120b`, `OPENAI_FALLBACK_MODEL=openai/gpt-oss-20b`.
 
 Notlar:
 - `.env` dosyası GitHub'a gitmez (`.gitignore`); Render'da anahtarlar yalnızca dashboard'dan girilir.
 - Oturumlar bellekte tutulur: Start Command'a `--workers` eklemeyin; servis yeniden başlarsa açık provalar sıfırlanır.
-- Deploy sonrası kontrol: `https://<servis-adı>.onrender.com/api/health` → `"provider": "openai", "mock": false` görmelisin.
-  `"mock": true` görüyorsan `OPENAI_API_KEY` girilmemiş ya da `MOCK_MODE` yanlış demektir.
+- Deploy sonrası kontrol: `https://<servis-adı>.onrender.com/api/health` → `"provider": "gemini", "mock": false` görmelisin.
+  `"mock": true` görüyorsan `GEMINI_API_KEY` girilmemiş ya da `MOCK_MODE` yanlış demektir.
 
 ## ⚠️ Sunum Günü Notu
 - **Render ücretsiz planı uyuyabileceği için sunumdan 2–3 dakika önce linki bir kez açıp uyandırın.**

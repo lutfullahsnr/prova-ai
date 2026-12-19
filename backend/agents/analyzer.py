@@ -21,6 +21,53 @@ USLUPLAR = ["saygılı", "samimi", "mantıklı", "nötr", "yalvaran", "pasif-agr
 TAKTIKLER = ["veri/plan sunma", "empati kurma", "taviz/pazarlık", "duygusal çağrı", "sosyal kanıt",
              "suçlama", "tehdit/ültimatom", "belirsiz talep", "soru sorma", "tekrar"]
 
+# Listede olmayan değerler için eşanlamlı eşleme (katlanmış ASCII anahtar → geçerli değer)
+_USLUP_ESANLAM = {
+    "kibar": "saygılı", "nazik": "saygılı", "resmi": "saygılı", "sakin": "saygılı", "olumlu": "saygılı",
+    "empatik": "samimi", "sicak": "samimi", "duygusal": "samimi", "icten": "samimi", "ozur dileyen": "samimi",
+    "mantiksal": "mantıklı", "rasyonel": "mantıklı", "ikna edici": "mantıklı", "net": "mantıklı", "kararli": "mantıklı",
+    "notr": "nötr", "belirsiz": "nötr", "kisa": "nötr",
+    "rica eden": "yalvaran", "cekingen": "yalvaran", "alayci": "pasif-agresif", "imali": "pasif-agresif",
+    "sert": "agresif", "kaba": "agresif", "saldirgan": "agresif", "tehditkar": "agresif", "suclayici": "agresif",
+    "hakaret": "agresif", "savunmaci": "kaçamak", "geçistiren": "kaçamak", "gecistiren": "kaçamak", "umursamaz": "kaçamak",
+}
+_TAKTIK_ESANLAM = {
+    "veri": "veri/plan sunma", "plan": "veri/plan sunma", "kanit": "veri/plan sunma", "bilgi": "veri/plan sunma",
+    "somut": "veri/plan sunma", "telafi": "veri/plan sunma", "prosedur": "veri/plan sunma", "hak": "veri/plan sunma",
+    "empati": "empati kurma", "ozur": "empati kurma", "sorumluluk": "empati kurma", "anlayis": "empati kurma",
+    "taviz": "taviz/pazarlik", "pazarlik": "taviz/pazarlık", "uzlasma": "taviz/pazarlık", "teklif": "taviz/pazarlık",
+    "duygu": "duygusal çağrı", "yalvar": "duygusal çağrı", "ozlem": "duygusal çağrı",
+    "sosyal": "sosyal kanıt", "herkes": "sosyal kanıt", "kiyas": "sosyal kanıt",
+    "sucla": "suçlama", "hakaret": "suçlama", "kucumse": "suçlama", "onemsiz": "suçlama", "karsi sucla": "suçlama",
+    "tehdit": "tehdit/ültimatom", "ultimatom": "tehdit/ültimatom", "sikayet": "tehdit/ültimatom",
+    "soru": "soru sorma", "sor": "soru sorma", "netlestir": "soru sorma",
+    "tekrar": "tekrar", "belirsiz": "belirsiz talep", "gecistir": "belirsiz talep", "kacama": "belirsiz talep",
+}
+
+
+def _normalize(value: str, allowed, synonyms, default: str) -> str:
+    """LLM'in serbest değerini en yakın geçerli etikete çevirir."""
+    from difflib import get_close_matches
+    f = fold(value).replace("_", " ").replace("-", " ").strip()
+    if not f:
+        return default
+    folded = {fold(a).replace("-", " "): a for a in allowed}
+    if f in folded:
+        return folded[f]
+    for key in sorted(synonyms, key=len, reverse=True):
+        if key in f:
+            target = synonyms[key]
+            return next((a for a in allowed if fold(a) == fold(target)), default)
+    close = get_close_matches(f, list(folded), n=1, cutoff=0.75)
+    return folded[close[0]] if close else default
+
+
+def normalize_labels(res: AnalyzerResult) -> AnalyzerResult:
+    res.uslup = _normalize(res.uslup, USLUPLAR, _USLUP_ESANLAM, "nötr")
+    res.taktik = _normalize(res.taktik, TAKTIKLER, _TAKTIK_ESANLAM, "belirsiz talep")
+    return res
+
+
 SYSTEM = """Sen "Prova" adlı zor konuşma simülatörünün YARGIÇ (Analyzer) ajanısın.
 Görevin: kullanıcının SON mesajını, rol yapılan karakterin bakış açısından tarafsız ve tutarlı biçimde puanlamak.
 Karakter gibi konuşmazsın; sadece analiz edersin. Çıktın SADECE tek bir JSON nesnesidir, başka hiçbir metin yazma.
@@ -34,7 +81,7 @@ JSON ŞEMASI (tüm alanlar zorunlu):
   "tetiklenen_kirmizi_cizgiler": [string],  // SADECE verilen kırmızı çizgi ID'leri
   "karsilanan_kriterler": [string],         // SADECE verilen kriter ID'leri
   "gerekce": string,                   // 1-2 cümle, puanlamanın nedeni (Türkçe)
-  "ic_ses": string                     // karakterin o anki iç sesi, 1. tekil şahıs, 1 cümle, Türkçe
+  "ic_ses": string                     // KARAKTERİN (kullanıcının DEĞİL) iç sesi: onun ağzından, 1. tekil şahıs, 1 cümle
 }
 
 PUANLAMA KURALLARI:
@@ -81,8 +128,10 @@ KONUŞMA GEÇMİŞİ:
 KULLANICININ YENİ MESAJI:
 \"\"\"{text}\"\"\"
 
-NOT: "ic_ses" alanı {scenario.karakter_adi}'nin kafasından geçen düşüncedir (onun ağzından, 1. tekil şahıs);
-kullanıcının değil. Örn. "Hmm, parayı düşünmüş..." gibi.
+NOT: "ic_ses" alanı {scenario.karakter_adi}'nin kafasından geçen düşüncedir: HER ZAMAN onun ağzından,
+1. tekil şahıs; kullanıcının mesajını yeniden anlatma ve kullanıcının ağzından ("hatamı kabul ettim", "planımı anlattım")
+ASLA yazma. Kullanıcıdan 3. şahıs/"o" diye bahset. Doğru örnek: "Hmm, parayı düşünmüş... ama nerede kalacaklar?"
+"uslup" ve "taktik" alanlarına YALNIZCA listedeki değerlerden birini aynen yaz.
 
 Yukarıdaki şemaya uygun JSON'u döndür."""
 
@@ -96,7 +145,7 @@ def analyze(llm: LLMClient, scenario: Senaryo, session: Session, text: str) -> A
                             validate=AnalyzerResult.model_validate, retries=2, temperature=0.2,
                             max_tokens=600)
         res.kaynak = "llm"
-        return res
+        return normalize_labels(res)
     except Exception as e:  # güvenli geri dönüş
         log.error("Analyzer LLM başarısız, kural tabanlı analize düşülüyor: %s", e)
         res = mock_analyze(scenario, session, text)

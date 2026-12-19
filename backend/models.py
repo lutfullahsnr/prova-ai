@@ -55,7 +55,10 @@ class Kriter(BaseModel):
     id: str
     etiket: str
     aciklama: str
-    anahtarlar: List[str] = Field(default_factory=list)  # mock / güvenlik ağı için
+    anahtarlar: List[str] = Field(default_factory=list)  # mock analiz için (geniş)
+    # LLM modunda güvenlik ağı: Yargıç kaçırırsa yalnızca bu DAR/KESİN ifadeler kriteri kanıtlar.
+    # "re:" ile başlayan girdi düzenli ifadedir (katlanmış ASCII metne uygulanır).
+    kesin_anahtarlar: List[str] = Field(default_factory=list)
 
 
 class KirmiziCizgi(BaseModel):
@@ -101,6 +104,7 @@ class Senaryo(BaseModel):
     hedef: str
     baglam: str
     karakter_profili: str
+    rol_notu: str = ""  # Persona için: kullanıcı kim, kim ne yaptı (rol karışmasını önler)
     acilis: str
     baslangic_ikna: int
     baslangic_sabir: int
