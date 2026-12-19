@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prova — Zor Konuşma Simülatörü</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23263238'/><text x='50' y='72' font-family='Georgia,serif' font-size='68' font-weight='700' text-anchor='middle' fill='%23F4F1EA'>P</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Chart.js yerel kopya: sınıfta internet olmasa da grafik çizilir -->
+  <script src="chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body class="demo-on">
+  <!-- ÜST BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">P</div>
+      <div>
+        <h1>Prova</h1>
+        <p>Zor konuşmalar için prova sahnesi</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="select-wrap">
+        <select id="scenarioSelect" aria-label="Senaryo seç"></select>
+      </div>
+      <button id="newBtn" class="btn btn-primary">Yeni Prova</button>
+      <span id="modeBadge" class="mode-badge" title="LLM sağlayıcısı">…</span>
+      <button id="themeBtn" class="icon-btn" title="Tema değiştir" aria-label="Tema değiştir">◐</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- SOL: SOHBET -->
+    <section class="card chat-panel" id="chatPanel">
+      <div class="chat-head">
+        <div class="persona">
+          <div class="avatar" id="avatar"><span id="avatarEmoji">—</span></div>
+          <div>
+            <div class="persona-name" id="personaName">—</div>
+            <div class="persona-role" id="personaRole">—</div>
+          </div>
+        </div>
+        <div class="head-right">
+          <span class="mood-pill" id="moodPill">—</span>
+          <div class="turn-counter" title="Tur">
+            <span class="turn-label">TUR</span>
+            <span id="turnNow">0</span><span class="turn-sep">/</span><span id="turnMax">10</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="brief" id="brief">
+        <div class="brief-goal"><span class="tag">Hedef</span><span id="briefGoal">—</span></div>
+        <div class="brief-ctx" id="briefCtx">—</div>
+      </div>
+
+      <div class="messages" id="messages" aria-live="polite"></div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="input" rows="1" maxlength="800" placeholder="Ne söyleyeceksin? (Enter: gönder · Shift+Enter: yeni satır)"></textarea>
+        <button type="submit" class="send-btn" id="sendBtn" aria-label="Gönder">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- SAĞ: CANLI GÖSTERGELER -->
+    <aside class="side">
+      <!-- Göstergeler -->
+      <div class="card gauges">
+        <div class="gauge" id="iknaGauge">
+          <div class="gauge-top">
+            <span class="gauge-title">İkna <small class="gauge-sub" id="goalText">hedef 80</small></span>
+            <span class="gauge-val"><b id="iknaVal">0</b><small>/100</small></span>
+          </div>
+          <div class="bar">
+            <div class="bar-fill" id="iknaFill"></div>
+            <div class="bar-mark goal" id="goalMark" title="Başarı eşiği"></div>
+            <div class="bar-mark lock hidden" id="lockMark" title="Gizli kilit (ikna tavanı)"><span>KİLİT</span></div>
+          </div>
+          <div class="delta-layer" id="iknaDeltas"></div>
+        </div>
+
+        <div class="gauge" id="sabirGauge">
+          <div class="gauge-top">
+            <span class="gauge-title">Sabır</span>
+            <span class="gauge-val"><b id="sabirVal">0</b><small>/100</small></span>
+          </div>
+          <div class="bar">
+            <div class="bar-fill" id="sabirFill"></div>
+            <div class="bar-mark zone" style="left:30%" title="Sinirli bölge"></div>
+            <div class="bar-mark zone" style="left:60%" title="Şüpheci bölge"></div>
+          </div>
+          <div class="delta-layer" id="sabirDeltas"></div>
+        </div>
+
+        <div class="pipeline" id="pipeline">
+          <div class="pipe-step" data-step="analyzer"><span class="dot"></span>Yargıç<small id="msAnalyzer">—</small></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-step" data-step="engine"><span class="dot"></span>Durum Motoru<small id="msEngine">—</small></div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-step" data-step="persona"><span class="dot"></span>Karakter<small id="msPersona">—</small></div>
+        </div>
+      </div>
+
+      <!-- Kriterler -->
+      <div class="card checklist">
+        <div class="card-title">Gizli Endişeler <small>zorunlu kriterler</small></div>
+        <ul id="criteriaList" class="crit-list"></ul>
+        <div class="card-title sub">Kırmızı Çizgiler</div>
+        <ul id="redList" class="red-list"></ul>
+      </div>
+
+      <!-- Demo paneli -->
+      <div class="card demo">
+        <button class="demo-toggle" id="demoToggle" aria-expanded="true">
+          <span>Demo Modu <small>iç ses ve yargıç analizi</small></span>
+          <span class="switch"><span class="knob"></span></span>
+        </button>
+        <div class="demo-body" id="demoBody">
+          <div class="inner-voice" id="innerVoice">
+            <div class="iv-label eyebrow">İç ses</div>
+            <div class="iv-text" id="ivText">Karakter henüz bir şey düşünmedi…</div>
+          </div>
+          <div class="chips">
+            <div class="chip-box"><label class="eyebrow">Üslup</label><span class="chip" id="uslupChip">—</span></div>
+            <div class="chip-box"><label class="eyebrow">Taktik</label><span class="chip accent" id="taktikChip">—</span></div>
+            <div class="chip-box"><label class="eyebrow">Kaynak</label><span class="chip muted" id="kaynakChip">—</span></div>
+          </div>
+          <div class="reason" id="reasonText"></div>
+          <div class="delta-compare" id="deltaCompare"></div>
+          <div class="engine-logs">
+            <div class="el-title eyebrow">Durum motoru kararları</div>
+            <ul id="engineLogs"><li class="muted">Henüz kural tetiklenmedi.</li></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grafik -->
+      <div class="card chart-card">
+        <div class="card-title">Tur Bazlı Seyir</div>
+        <div class="chart-wrap"><canvas id="liveChart"></canvas></div>
+        <div class="chart-fallback hidden" id="chartFallback">Grafik dosyası (frontend/chart.umd.min.js) bulunamadı.</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- KARNE MODALI -->
+  <div class="modal hidden" id="reportModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="modal-close" id="modalClose" aria-label="Kapat">✕</button>
+      <div class="report-loading" id="reportLoading">
+        <div class="spinner"></div>
+        <p>Koç karneni hazırlıyor…</p>
+      </div>
+      <div class="report hidden" id="reportBody"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+</body>
+</html>
