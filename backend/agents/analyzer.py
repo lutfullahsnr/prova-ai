@@ -81,6 +81,9 @@ KONUŞMA GEÇMİŞİ:
 KULLANICININ YENİ MESAJI:
 \"\"\"{text}\"\"\"
 
+NOT: "ic_ses" alanı {scenario.karakter_adi}'nin kafasından geçen düşüncedir (onun ağzından, 1. tekil şahıs);
+kullanıcının değil. Örn. "Hmm, parayı düşünmüş..." gibi.
+
 Yukarıdaki şemaya uygun JSON'u döndür."""
 
 
@@ -90,7 +93,8 @@ def analyze(llm: LLMClient, scenario: Senaryo, session: Session, text: str) -> A
     system = SYSTEM % {"usluplar": ", ".join(USLUPLAR), "taktikler": ", ".join(TAKTIKLER)}
     try:
         res = llm.chat_json(system, build_prompt(scenario, session, text),
-                            validate=AnalyzerResult.model_validate, retries=2, temperature=0.2)
+                            validate=AnalyzerResult.model_validate, retries=2, temperature=0.2,
+                            max_tokens=600)
         res.kaynak = "llm"
         return res
     except Exception as e:  # güvenli geri dönüş

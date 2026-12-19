@@ -1,0 +1,32 @@
+# Render Blueprint — tek tıkla deploy (Dashboard → New → Blueprint → bu repo)
+# Gizli anahtar (OPENAI_API_KEY) buraya YAZILMAZ: "sync: false" olduğu için Render
+# ilk kurulumda dashboard'da değerini soracaktır.
+services:
+  - type: web
+    name: prova-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # Oturumlar bellekte tutulur → tek süreç (worker) çalışmalı; --workers EKLEMEYİN.
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: MOCK_MODE
+        value: "false"
+      - key: LLM_PROVIDER
+        value: openai
+      - key: OPENAI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: OPENAI_MODEL
+        value: openai/gpt-oss-120b
+      - key: OPENAI_FALLBACK_MODEL
+        value: openai/gpt-oss-20b
+      - key: OPENAI_REASONING_EFFORT
+        value: low
+      - key: LLM_TIMEOUT
+        value: "30"
+      - key: OPENAI_API_KEY
+        sync: false

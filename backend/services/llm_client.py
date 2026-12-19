@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -109,6 +110,10 @@ class LLMClient:
         self.gemini_thinking = os.getenv("GEMINI_THINKING", "auto").strip().lower()
         self._no_thinking: set = set()  # thinking ayarını reddeden modeller
         self.openai_base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        # OpenAI uyumlu sağlayıcıda (örn. Groq) birincil model kapalı/kotası dolu ise denenecek yedek
+        self.openai_fallback = os.getenv("OPENAI_FALLBACK_MODEL", "").strip()
+        # Düşünen modeller (gpt-oss, o-serisi) için: low | medium | high | off
+        self.openai_reasoning = os.getenv("OPENAI_REASONING_EFFORT", "low").strip().lower()
         pref = os.getenv("LLM_PROVIDER", "auto").strip().lower()
 
         if _truthy(os.getenv("MOCK_MODE")):
@@ -169,25 +174,66 @@ class LLMClient:
     # ------------------------------------------------------------------
     def _post(self, url: str, payload: Dict[str, Any], headers: Dict[str, str]) -> Dict[str, Any]:
         data = json.dumps(payload).encode("utf-8")
+        # Groq gibi Cloudflare arkasındaki API'ler urllib'in varsayılan User-Agent'ını 403/1010 ile engeller.
         req = urllib.request.Request(url, data=data, method="POST",
-                                     headers={"Content-Type": "application/json", **headers})
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "ignore")[:300]
-            raise LLMError(f"HTTP {e.code}: {body}") from e
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise LLMError(f"Bağlantı hatası: {e}") from e
+                                     headers={"Content-Type": "application/json", "Accept": "application/json",
+                                              "User-Agent": "prova-sim/1.0 (+python-urllib)", **headers})
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", "ignore")[:300]
+                # Dakikalık hız limiti (429): sağlayıcı kısa bir bekleme öneriyorsa bekle ve bir kez daha dene
+                if e.code == 429 and attempt == 0:
+                    wait = self._retry_after(e, body)
+                    if wait is not None and wait <= 8:
+                        log.info("Hız limiti: %.1f sn beklenip tekrar deneniyor.", wait)
+                        time.sleep(wait + 0.3)
+                        continue
+                raise LLMError(f"HTTP {e.code}: {body}") from e
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                raise LLMError(f"Bağlantı hatası: {e}") from e
+        raise LLMError("HTTP 429: hız limiti (tekrar deneme sonrası)")
 
-    def _openai(self, system: str, user: str, json_mode: bool, temperature: float, max_tokens: int) -> str:
-        reasoning = self.openai_model.startswith(("o1", "o3", "o4", "gpt-5"))
+    @staticmethod
+    def _is_reasoning(model: str) -> bool:
+        m = model.lower().split("/")[-1]
+        return m.startswith(("o1", "o3", "o4", "gpt-5")) or "gpt-oss" in m or m.startswith(("qwen3", "deepseek-r1"))
+
+    @staticmethod
+    def _retry_after(e: "urllib.error.HTTPError", body: str) -> Optional[float]:
+        hdr = e.headers.get("retry-after") if e.headers else None
+        try:
+            if hdr:
+                return float(hdr)
+        except ValueError:
+            pass
+        m = re.search(r"try again in ([\d.]+)\s*(ms|s)", body, re.IGNORECASE)
+        if m:
+            v = float(m.group(1))
+            return v / 1000 if m.group(2).lower() == "ms" else v
+        m = re.search(r'"retryDelay":\s*"([\d.]+)s"', body)  # Gemini
+        return float(m.group(1)) if m else None
+
+    def _openai_once(self, model: str, system: str, user: str, json_mode: bool,
+                     temperature: float, max_tokens: int) -> str:
         payload: Dict[str, Any] = {
-            "model": self.openai_model,
+            "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
-        if reasoning:
+        short = model.lower().split("/")[-1]
+        if short.startswith(("o1", "o3", "o4", "gpt-5")):  # OpenAI'nin kendi akıl yürütme modelleri
             payload["max_completion_tokens"] = max_tokens * 4
+        elif self._is_reasoning(model):
+            # Düşünme token'ları cevap bütçesini yemesin: ölçülü pay ekle, düşünmeyi kıs.
+            # (Groq istenen max_tokens'ı dakikalık token kotasından düşer; ×4 gibi büyük paylar kotayı hızla bitirir.)
+            payload["max_tokens"] = max_tokens + 400
+            payload["temperature"] = temperature
+            if "gpt-oss" in short and self.openai_reasoning != "off":
+                payload["reasoning_effort"] = self.openai_reasoning
+            if short.startswith("qwen3") and "groq.com" in self.openai_base:
+                payload["reasoning_format"] = "hidden"
         else:
             payload["max_tokens"] = max_tokens
             payload["temperature"] = temperature
@@ -196,9 +242,34 @@ class LLMClient:
         res = self._post(f"{self.openai_base}/chat/completions", payload,
                          {"Authorization": f"Bearer {self.openai_key}"})
         try:
-            return res["choices"][0]["message"]["content"] or ""
+            choice = res["choices"][0]
+            text = choice["message"].get("content") or ""
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError(f"Beklenmeyen OpenAI yanıtı: {str(res)[:200]}") from e
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()  # olası düşünce izi
+        if not text:
+            raise LLMError(f"Boş yanıt (finish_reason={choice.get('finish_reason')})")
+        return text
+
+    def _openai(self, system: str, user: str, json_mode: bool, temperature: float, max_tokens: int) -> str:
+        models = [self.openai_model]
+        if self.openai_fallback and self.openai_fallback != self.openai_model:
+            models.append(self.openai_fallback)
+        last: Optional[LLMError] = None
+        for i, model in enumerate(models):
+            try:
+                return self._openai_once(model, system, user, json_mode, temperature, max_tokens)
+            except LLMError as e:
+                last = e
+                transient = any(k in str(e) for k in ("HTTP 404", "HTTP 429", "HTTP 500", "HTTP 503",
+                                                      "Bağlantı hatası", "Boş yanıt"))
+                if i + 1 < len(models) and transient:
+                    code = re.search(r"HTTP \d+|Bağlantı hatası|Boş yanıt", str(e))
+                    log.warning("%s kullanılamadı (%s) → yedek model %s", model,
+                                code.group(0) if code else "hata", models[i + 1])
+                    continue
+                raise
+        raise last or LLMError("OpenAI uyumlu çağrı başarısız")
 
     def _thinking_for(self, model: str) -> Optional[Dict[str, Any]]:
         if self.gemini_thinking == "off" or model in self._no_thinking:

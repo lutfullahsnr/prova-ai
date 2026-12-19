@@ -108,7 +108,49 @@ Etkileşimli API belgesi: **http://localhost:8000/docs**
    başarıya götürür (iyi bir konuşma 4–6 turda biter).
 3. Bitişte karne otomatik açılır: kırılma noktaları + "Şöyle deseydin" önerileri.
 
+## ☁️ Canlı Deploy (Render)
+
+Repo: `https://github.com/lutfullahsnr/prova-ai`
+
+**Seçenek A — Blueprint (tek tık):** Render Dashboard → **New → Blueprint** → bu repoyu seç.
+Kökteki `render.yaml` her şeyi ayarlar; yalnızca `OPENAI_API_KEY` (Groq anahtarı) değerini sorar.
+
+**Seçenek B — Elle Web Service:** Render Dashboard → **New → Web Service** → repoyu seç:
+
+| Alan | Değer |
+|---|---|
+| Runtime | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
+| Health Check Path | `/api/health` |
+| Instance Type | Free |
+
+**Environment Variables:**
+
+| Anahtar | Değer |
+|---|---|
+| `PYTHON_VERSION` | `3.12.8` |
+| `MOCK_MODE` | `false` |
+| `LLM_PROVIDER` | `openai` |
+| `OPENAI_BASE_URL` | `https://api.groq.com/openai/v1` |
+| `OPENAI_API_KEY` | *(Groq anahtarın — gizli)* |
+| `OPENAI_MODEL` | `openai/gpt-oss-120b` |
+| `OPENAI_FALLBACK_MODEL` | `openai/gpt-oss-20b` |
+| `OPENAI_REASONING_EFFORT` | `low` |
+| `LLM_TIMEOUT` | `30` |
+
+Notlar:
+- `.env` dosyası GitHub'a gitmez (`.gitignore`); Render'da anahtarlar yalnızca dashboard'dan girilir.
+- Oturumlar bellekte tutulur: Start Command'a `--workers` eklemeyin; servis yeniden başlarsa açık provalar sıfırlanır.
+- Deploy sonrası kontrol: `https://<servis-adı>.onrender.com/api/health` → `"provider": "openai", "mock": false` görmelisin.
+  `"mock": true` görüyorsan `OPENAI_API_KEY` girilmemiş ya da `MOCK_MODE` yanlış demektir.
+
 ## ⚠️ Sunum Günü Notu
+- **Render ücretsiz planı uyuyabileceği için sunumdan 2–3 dakika önce linki bir kez açıp uyandırın.**
+  (15 dk hareketsizlikten sonra servis uyur; ilk açılış ~1 dakika sürebilir.)
+- Groq ücretsiz katmanında model başına **dakikada ~8.000 token** sınırı var (bir tur ≈ 3–4 bin token).
+  Sınıra gelinirse sistem birkaç saniye bekleyip tekrar dener, sonra yedek modele (`gpt-oss-20b`) geçer,
+  en kötü durumda kural tabanlı moda düşer — demo durmaz. Mesajlar arasında doğal bir yazma temposu yeterlidir.
 Gemini ücretsiz katmanının günlük/dakikalık kotası vardır (HTTP 429). Kota dolarsa sistem çökmez,
 otomatik olarak kural tabanlı moda düşer; ama en iyi demo için sunumdan hemen önce yoğun test yapma.
 Garantili offline demo için `.env` içinde `MOCK_MODE=true` yap.
